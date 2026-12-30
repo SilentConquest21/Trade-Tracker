@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body>
+<title>Universal trade journal</title>
+<meta name="claude:search" content="A personal trade journal for any market: sports betting across cricket, football, tennis, basketball and more, plus stocks, crypto and forex. Log each trade with what you staked, the result, and why it won or lost, then see weekly, monthly and yearly profit, win rate, ROI, an equity curve and breakdowns by category, instrument and conviction. Includes a plain streak note after consecutive wins or losses, as a nudge against overconfidence or chasing losses. Records only; it never moves money. Every person who opens it keeps their own separate records. Dark theme, mobile friendly.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one narrow column, sticky header with tabs, floating "Log trade" button, forms in bottom sheets */
+:root{
+  --bg:#0f0e0d; --surface:#181614; --raised:#221f1c; --line:#2d2925;
+  --fg:#ece8e3; --muted:#9a9189; --accent:#5fb8c9; --on-accent:#05242a;
+  --gain:#4cc39a; --loss:#ea6a75; --warn:#e8a33d;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-display:'Space Grotesk','Inter',system-ui,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg)}
+body{
+  margin:0; background:var(--bg); color:var(--fg);
+  font:14px/1.5 var(--font-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 96px;
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:40}
+.wrap{max-width:640px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.gain{color:var(--gain)} .loss{color:var(--loss)} .flat{color:var(--muted)}
+
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:10px}
+h1{margin:0;font:600 20px/1.2 var(--font-display);letter-spacing:-.01em}
+.sub{margin:2px 0 0;color:var(--muted);font-size:12px}
+.pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:11px;color:var(--muted);margin-left:6px}
+.pill.cloud{color:var(--gain);border-color:#24493d}
+.icon-btn{width:40px;height:40px;display:grid;place-items:center;background:none;border:1px solid transparent;border-radius:8px;color:var(--muted)}
+.icon-btn:hover{background:var(--surface);color:var(--fg)}
+.tabs{display:flex;gap:4px;overflow-x:auto}
+.tab{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:10px 2px;font-weight:500;white-space:nowrap}
+.tab[aria-current="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+
+.note{margin:12px 0 0;padding:10px 12px;border:1px solid var(--line);background:var(--surface);border-radius:8px;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.note.warn{border-color:#5a4318}
+.note.caution{border-color:#3d4a1e}
+.note button{background:var(--accent);color:var(--on-accent);border:0;border-radius:6px;padding:6px 12px;font-weight:600}
+
+main{padding-top:16px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.stat .k{margin:0;color:var(--muted);font-size:12px}
+.stat .v{margin:2px 0 0;font:600 20px/1.3 var(--font-display);overflow-wrap:anywhere}
+.stat .s{margin:2px 0 0;color:var(--muted);font-size:12px}
+h2{margin:24px 0 8px;font:600 13px/1.3 var(--font-body);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.panel svg{display:block;width:100%;height:auto}
+.panel .empty{color:var(--muted);text-align:center;padding:28px 8px}
+.ax{stroke:var(--line);stroke-width:1}
+.zero{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}
+.lbl{fill:var(--muted);font:15px var(--font-body)}
+.line{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--muted);font-weight:500;text-align:right;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+th:first-child,td:first-child{text-align:left}
+
+.trade{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.trade .row{display:flex;justify-content:space-between;gap:12px}
+.trade .m{margin:0;font-weight:600;overflow-wrap:anywhere}
+.trade .meta{margin:2px 0 0;color:var(--muted);font-size:12px}
+.trade .pnl{font:600 15px var(--font-display);white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
+.chip{background:var(--raised);border-radius:999px;padding:2px 9px;font-size:12px;color:var(--fg)}
+.chips .t{color:var(--muted);font-size:12px}
+.why{margin:10px 0 0;color:var(--muted);font-style:italic;overflow-wrap:anywhere}
+.acts{display:flex;gap:16px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.link{background:none;border:0;padding:4px 0;color:var(--muted)}
+.link:hover{color:var(--fg)}
+.link.danger:hover{color:var(--loss)}
+.btn-danger{background:var(--loss);color:#1c0608;border:0;border-radius:6px;padding:5px 12px;font-weight:600}
+.btn-ghost{background:var(--raised);border:0;border-radius:6px;padding:5px 12px}
+
+.start{padding:40px 8px;text-align:center}
+.start p{margin:0 0 6px;color:var(--muted)}
+.start strong{display:block;margin-bottom:6px;font:600 18px var(--font-display);color:var(--fg)}
+.btn{background:var(--accent);color:var(--on-accent);border:0;border-radius:8px;padding:11px 18px;font-weight:600}
+.btn.alt{background:var(--raised);color:var(--fg)}
+.start .btn{margin:12px 4px 0}
+
+.fab{position:fixed;z-index:30;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--accent);color:var(--on-accent);border:0;border-radius:999px;padding:14px 20px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.66);display:flex;align-items:flex-end;justify-content:center;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+.sheet{width:100%;max-width:480px;max-height:100%;overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:18px max(16px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px))}
+@media (min-width:600px){.overlay{align-items:center}.sheet{border-radius:16px}}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sheet-head h3{margin:0;font:600 17px var(--font-display)}
+.field{margin-bottom:14px}
+.field>label,.lab{display:block;margin-bottom:5px;color:var(--muted);font-size:12px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+input[type=text],input[type=number],input[type=date],select,textarea{width:100%;min-width:0;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:16px}
+textarea{resize:vertical;min-height:72px}
+.seg{display:grid;gap:6px}
+.seg button{background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:9px 4px;font-size:13px;font-weight:500;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.tiers button small{display:block;margin-top:2px;font-size:11px;font-weight:400;line-height:1.35}
+.hint{margin:5px 0 0;color:var(--muted);font-size:12px}
+.err{margin:5px 0 0;color:var(--loss);font-size:12px}
+.sheet .btn{width:100%}
+.sect{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.sect h4{margin:0 0 6px;font:600 14px var(--font-display)}
+.inline{display:flex;gap:8px}
+.inline>*{min-width:0}
+.warnbox{background:#2a1214;border:1px solid #5b2227;border-radius:8px;padding:10px 12px;margin-top:8px}
+.warnbox p{margin:0 0 8px;font-size:13px}
+.warnbox .inline{gap:8px}
+@media (prefers-reduced-motion:no-preference){.tab,.btn,.fab{transition:background-color .15s,color .15s}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="top-row">
+      <div>
+        <h1>Trade journal</h1>
+        <p class="sub"><span id="count">0 trades</span><span id="modepill" class="pill"></span></p>
+      </div>
+      <button class="icon-btn" data-act="openSettings" aria-label="Settings">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      </button>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab" data-act="tab" data-v="overview">Overview</button>
+      <button class="tab" data-act="tab" data-v="breakdown">Breakdown</button>
+      <button class="tab" data-act="tab" data-v="log">Log</button>
+    </nav>
+  </header>
+  <div id="note" class="note" hidden></div>
+  <div id="insight" class="note caution" hidden></div>
+  <main id="view"></main>
+</div>
+
+<button class="fab" data-act="openAdd">+ Log trade</button>
+
+<div class="overlay" id="ov-form" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="form-title">
+    <div class="sheet-head"><h3 id="form-title">Log a trade</h3><button class="icon-btn" data-act="closeSheets" aria-label="Close">&times;</button></div>
+    <div class="field"><label for="f-date">Date</label><input type="date" id="f-date"><p class="err" id="e-date" hidden></p></div>
+    <div class="field"><span class="lab">Category</span><div class="seg" id="seg-cat" style="grid-template-columns:repeat(2,1fr)"></div></div>
+    <div class="field" id="field-sport"><label for="f-sport">Sport</label><select id="f-sport"></select>
+      <input type="text" id="f-sport-custom" placeholder="Sport name" style="margin-top:8px" hidden><p class="err" id="e-sport-custom" hidden></p></div>
+    <div class="field"><label for="f-inst" id="l-inst">Match or event</label><input type="text" id="f-inst" placeholder="e.g. MI vs CSK" autocomplete="off"><p class="err" id="e-inst" hidden></p></div>
+    <div class="field" id="field-type"><span class="lab" id="l-type">Market</span><div class="seg" id="seg-type" style="grid-template-columns:repeat(2,1fr)"></div></div>
+    <div class="field"><span class="lab">How confident is this trade?</span><div class="seg tiers" id="seg-tier" style="grid-template-columns:repeat(3,1fr)"></div><p class="hint">The percentage is the share of your total trading capital to put in one trade.</p></div>
+    <div class="two">
+      <div class="field"><label for="f-stake" id="l-stake">Amount</label><input type="number" id="f-stake" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><p class="err" id="e-stake" hidden></p></div>
+      <div class="field"><label for="f-odds" id="l-odds">Odds / entry price</label><input type="number" id="f-odds" inputmode="decimal" step="any" min="0" placeholder="optional"></div>
+    </div>
+    <div class="field"><span class="lab">What was it based on?</span><div class="seg" id="seg-basis" style="grid-template-columns:repeat(3,1fr)"></div></div>
+    <div class="field"><label for="f-reason">Why are you taking it?</label><textarea id="f-reason" placeholder="What you saw, and what would prove you wrong"></textarea><p class="err" id="e-reason" hidden></p></div>
+    <div class="field"><span class="lab">How did you feel?</span><div class="seg" id="seg-mood" style="grid-template-columns:repeat(3,1fr)"></div></div>
+    <div class="field"><span class="lab">Result</span><div class="seg" id="seg-status" style="grid-template-columns:repeat(2,1fr)"></div></div>
+    <div id="review">
+      <div class="field"><label for="f-pnl" id="l-pnl">Net profit or loss</label><input type="number" id="f-pnl" inputmode="decimal" step="0.01" placeholder="0.00"><p class="hint">Loss is negative, such as -500. Breakeven is 0.</p><p class="err" id="e-pnl" hidden></p></div>
+      <div class="field"><span class="lab">Did you follow your own plan?</span><div class="seg" id="seg-followed" style="grid-template-columns:repeat(3,1fr)"></div></div>
+      <div class="field"><span class="lab">Any mistakes? Tap all that apply</span><div class="seg" id="seg-mist" style="grid-template-columns:repeat(2,1fr)"></div></div>
+      <div class="field"><label for="f-notes">Why did it win or lose?</label><textarea id="f-notes" placeholder="What actually happened, and what you would do differently"></textarea><p class="err" id="e-notes" hidden></p></div>
+    </div>
+    <button class="btn" id="btn-save" data-act="saveTrade">Save trade</button>
+  </div>
+</div>
+
+<div class="overlay" id="ov-set" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="set-title">
+    <div class="sheet-head"><h3 id="set-title">Settings</h3><button class="icon-btn" data-act="closeSheets" aria-label="Close">&times;</button></div>
+    <div class="field"><span class="lab">Currency</span>
+      <div class="seg" id="seg-cur" style="grid-template-columns:1fr"></div>
+      <p class="hint">Changes the symbol only. Amounts are not converted.</p>
+    </div>
+    <div class="sect"><h4>Monthly loss limit</h4>
+      <p class="hint" style="margin:0 0 8px">Choose the most you are willing to lose in a month. The page warns you as you get close. Leave empty for no limit.</p>
+      <div class="inline"><input type="number" id="f-limit" inputmode="decimal" min="0" placeholder="e.g. 5000" aria-label="Monthly loss limit"><button class="btn alt" style="width:auto" data-act="setLimit">Save</button></div>
+    </div>
+    <div class="sect"><h4>Where your trades are saved</h4><p class="hint" id="store-text" style="margin:0"></p></div>
+    <div class="sect"><h4>Backup and restore</h4>
+      <p class="hint" style="margin:0 0 8px">Copy your trades as text and keep them somewhere safe. Paste a backup here to bring trades back or move them to another device.</p>
+      <div class="inline"><button class="btn alt" style="width:auto" data-act="showBackup">Show backup</button></div>
+      <textarea id="f-backup" style="margin-top:8px" placeholder="Backup text appears here. To restore, paste a backup and press Restore." spellcheck="false"></textarea>
+      <div class="inline" style="margin-top:8px"><button class="btn alt" style="width:auto" data-act="restore">Restore</button><span class="hint" id="backup-msg" style="align-self:center;margin:0"></span></div>
+    </div>
+    <div class="sect"><h4>Start over</h4>
+      <div id="clear-idle"><button class="link danger" data-act="askClear">Delete all my trades</button></div>
+      <div class="warnbox" id="clear-ask" hidden><p id="clear-text"></p><div class="inline"><button class="btn-danger" data-act="doClear">Delete everything</button><button class="btn-ghost" data-act="cancelClear">Cancel</button></div></div>
+    </div>
+    <div class="sect"><h4>What this is</h4><p class="hint" style="margin:0">This page only records trades you tell it about. It never places a trade, never holds money, and never connects to a broker, exchange or bookmaker. Keeping a record does not make a trade or bet lawful, so check the rules where you live.</p></div>
+    <div class="sect"><h4>If it stops feeling in control</h4><p class="hint" style="margin:0">If you are chasing losses, borrowing to trade or hiding it, stop and talk to someone you trust. In India, Tele-MANAS (14416) is a free mental health helpline.</p></div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var CATS=[
+  {id:'sports',label:'Sports'},
+  {id:'stocks',label:'Stock market'},
+  {id:'crypto',label:'Crypto'},
+  {id:'forex',label:'Forex'},
+  {id:'other',label:'Other'}
+];
+var CAT_LABEL={}; CATS.forEach(function(c){CAT_LABEL[c.id]=c.label;});
+var SPORTS=['Cricket','Football','Tennis','Basketball','Kabaddi','Horse racing','Esports','Other'];
+var MARKET_TYPES=['Pre-match','In-play'];
+var SIDE_TYPES=['Long','Short'];
+var TIERS=['Normal','Confident','High confident'];
+var ALLOC={'Normal':'0 to 3%','Confident':'4 to 6%','High confident':'7 to 10%'};
+function tierOf(t){return t==='Large'?'High confident':TIERS.indexOf(t)>=0?t:'Normal';}
+var SCORES=[-2,-1,0,1,2];
+var BASIS=['Research','Chart','Own plan','Tip from others','Gut feel','News'];
+var MOODS=['Calm','Excited','Anxious','Frustrated','Bored','Rushed'];
+var FOLLOWED=['Yes','Partly','No'];
+var MISTAKES=['Entered late','Too big','No exit plan','Chased loss','Exited early','Held too long'];
+var STATUS=['open','closed'];
+var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var PRESETS=['$','C$','\u20b9'];
+var CUR_NAMES={'$':'US dollar ($)','C$':'Canadian dollar (C$)','\u20b9':'Rupee (\u20b9)'};
+var LS_KEY='utj-v1';
+
+function isSports(cat){return cat==='sports';}
+function instLabel(cat){return isSports(cat)?'Match or event':(cat==='stocks'?'Symbol or stock name':cat==='crypto'?'Coin or pair':cat==='forex'?'Currency pair':'What you traded');}
+function instPH(cat){return isSports(cat)?'e.g. MI vs CSK':(cat==='stocks'?'e.g. RELIANCE':cat==='crypto'?'e.g. BTC/USDT':cat==='forex'?'e.g. EUR/USD':'e.g. Describe it briefly');}
+function typeLabel(cat){return isSports(cat)?'Market':'Position';}
+function typeOptions(cat){return isSports(cat)?MARKET_TYPES:SIDE_TYPES;}
+function stakeLabel(cat){return isSports(cat)?'Stake':'Capital used';}
+function oddsLabel(cat){return isSports(cat)?'Odds (optional)':'Entry price (optional)';}
+
+var mode='local';            // 'cloud' = private storage on this page, 'local' = this browser only
+var loading=false;
+var bets=[], currency='$', limit=0;
+var tab='overview', demo=false, delId=null;
+var col=null, unsub=null, loadTimer=null;
+var form={cat:'sports',sport:'Cricket',type:'Pre-match',conf:0,tier:'Normal',basis:'',mood:'',followed:'',mist:[],status:'closed',editing:null};
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function rnd(x){return Math.round(x*100)/100;}
+function uid(){try{if(crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){} return 't'+Date.now().toString(36)+Math.random().toString(36).slice(2,9);}
+function pad(n){return String(n).padStart(2,'0');}
+function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function parseD(s){var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]);}
+function fmtD(s){var d=parseD(s);return d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear();}
+function money(v){var n=Number(v)||0;return (n<0?'-':'')+currency+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
+function signed(v){return (v>0?'+':'')+money(v);}
+function compact(v){var n=Number(v)||0;return (n<0?'-':'')+currency+new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(Math.abs(n));}
+function cls(v){return v>0?'gain':v<0?'loss':'flat';}
+function pct(v){return v==null?'\u2014':(v>0?'+':'')+v.toFixed(1)+'%';}
+
+/* ---------- records ---------- */
+function normalize(r){
+  if(!r||typeof r!=='object')return null;
+  var date=String(r.date||'');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
+  var status=r.status==='open'?'open':'closed';
+  var stake=Number(r.stake), pnl=status==='open'?0:Number(r.pnl);
+  if(!isFinite(stake)||!isFinite(pnl)||stake<=0)return null;
+  var id=String(r.id||uid()).replace(/[^A-Za-z0-9_\-.~:@+]/g,'_').slice(0,100)||uid();
+  var cat=CATS.some(function(c){return c.id===r.category;})?r.category:'other';
+  var conf=Number(r.confidenceScore); if(SCORES.indexOf(conf)<0)conf=0;
+  var odds=(r.odds===null||r.odds===undefined||r.odds==='')?null:Number(r.odds);
+  if(odds!==null&&!isFinite(odds))odds=null;
+  var type=typeOptions(cat).indexOf(r.tradeType)>=0?r.tradeType:typeOptions(cat)[0];
+  var sport=isSports(cat)?String(r.sport||'Other').slice(0,40):null;
+  return {id:id,date:date,category:cat,sport:sport,instrument:String(r.instrument||'').slice(0,120),
+    tradeType:type,confidenceScore:conf,sizeTier:tierOf(r.sizeTier),
+    stake:stake,odds:odds,pnl:pnl,notes:String(r.notes||'').slice(0,500),status:status,
+    reason:String(r.reason||'').slice(0,500),basis:BASIS.indexOf(r.basis)>=0?r.basis:'',
+    mood:MOODS.indexOf(r.mood)>=0?r.mood:'',followed:FOLLOWED.indexOf(r.followed)>=0?r.followed:'',
+    mistakes:Array.isArray(r.mistakes)?r.mistakes.filter(function(m){return MISTAKES.indexOf(m)>=0;}):[]};
+}
+function loadLocal(){
+  try{var o=JSON.parse(localStorage.getItem(LS_KEY)||'{}');
+    var list=(Array.isArray(o.bets)?o.bets:[]).map(normalize).filter(Boolean);
+    return {bets:list,currency:(typeof o.currency==='string'&&o.currency)?o.currency:'$',limit:Number(o.limit)>0?Number(o.limit):0};
+  }catch(e){return {bets:[],currency:'$',limit:0};}
+}
+function saveLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify({bets:bets,currency:currency,limit:limit}));return true;}catch(e){return false;}}
+
+/* ---------- storage: private cloud first, this device as fallback ---------- */
+function applyOp(list,op){
+  if(op.type==='upsert'){var found=false;var out=list.map(function(b){if(b.id===op.rec.id){found=true;return op.rec;}return b;});if(!found)out.push(op.rec);return out;}
+  if(op.type==='delete')return list.filter(function(b){return b.id!==op.id;});
+  if(op.type==='clear')return [];
+  return list;
+}
+async function writeCloud(op){
+  if(op.type==='upsert'){var d=Object.assign({kind:'trade'},op.rec);await col.doc(op.rec.id).set(d);}
+  else if(op.type==='delete'){await col.doc(op.id).delete();}
+  else if(op.type==='currency'){await col.doc('settings').set({kind:'settings',currency:currency,limit:limit});}
+  else if(op.type==='clear'){var ids=bets.map(function(b){return b.id;});for(var i=0;i<ids.length;i++){await col.doc(ids[i]).delete();}}
+}
+function fallbackToLocal(msg){
+  if(unsub){try{unsub();}catch(e){} unsub=null;}
+  clearTimeout(loadTimer);
+  mode='local'; loading=false;
+  var l=loadLocal(); bets=l.bets; currency=l.currency; limit=l.limit;
+  if(msg)showNote(msg,true);
+}
+async function commit(op){
+  if(mode==='cloud'){
+    try{await writeCloud(op);render();return true;}
+    catch(e){
+      fallbackToLocal('Your private storage did not accept this save, so your journal is now kept on this device only.');
+    }
+  }
+  bets=applyOp(bets,op);
+  if(!saveLocal())showNote('This browser would not save your trades. Use Backup in settings to keep a copy.',true);
+  render();
+  return true;
+}
+function startCloud(db,id){
+  col=db.collection('data/users/'+id);
+  mode='cloud'; loading=true; bets=[];
+  loadTimer=setTimeout(function(){if(loading){loading=false;showNote('Still connecting to your private storage. What you see may be out of date.',true);render();}},10000);
+  unsub=col.onSnapshot(function(snap){
+    var list=[],cur=currency,lim=0;
+    snap.docs.forEach(function(d){
+      var x=d.data(); if(!x)return;
+      if(d.id==='settings'){if(typeof x.currency==='string'&&x.currency)cur=x.currency;if(Number(x.limit)>0)lim=Number(x.limit);}
+      else if(x.kind==='trade'){var r=normalize(x);if(r)list.push(r);}
+    });
+    bets=list; currency=cur; limit=lim; loading=false;
+    if(!snap.metadata.fromCache){clearTimeout(loadTimer);hideNote();offerSync();}
+    render();
+  },function(){fallbackToLocal('Your private storage could not be reached, so your journal is now kept on this device only.');render();});
+}
+function offerSync(){
+  var extra=loadLocal().bets.filter(function(l){return !bets.some(function(b){return b.id===l.id;});});
+  if(!extra.length)return;
+  var n=extra.length;
+  showNote(n+' trade'+(n===1?'':'s')+' saved on this device '+(n===1?'is':'are')+' not in your private storage yet.',false,'Move '+(n===1?'it':'them'),'moveLocal');
+}
+async function moveLocal(){
+  var extra=loadLocal().bets.filter(function(l){return !bets.some(function(b){return b.id===l.id;});});
+  try{
+    for(var i=0;i<extra.length;i++){await col.doc(extra[i].id).set(Object.assign({kind:'trade'},extra[i]));}
+    try{localStorage.removeItem(LS_KEY);}catch(e){}
+    showNote('Moved '+extra.length+' trade'+(extra.length===1?'':'s')+' to your private storage.',false);
+  }catch(e){showNote('Could not move your trades. They are still saved on this device.',true);}
+}
+
+/* ---------- stats ---------- */
+function viewList(){return demo?sampleTrades():bets;}
+function weekStart(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());var w=x.getDay();x.setDate(x.getDate()+(w===0?-6:1-w));return x;}
+function group(list,keyFn){
+  var m={};
+  list.forEach(function(b){var k=keyFn(b);if(k==null)return;if(!m[k])m[k]={key:k,n:0,pnl:0,stake:0,w:0,l:0};var e=m[k];e.n++;e.pnl+=b.pnl;e.stake+=b.stake;if(b.pnl>0)e.w++;else if(b.pnl<0)e.l++;});
+  return Object.keys(m).map(function(k){var e=m[k],d=e.w+e.l;return {key:k,n:e.n,pnl:rnd(e.pnl),stake:e.stake,wr:d>0?e.w/d*100:null,roi:e.stake>0?e.pnl/e.stake*100:null};});
+}
+function stats(list){
+  var asc=list.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
+  var cum=0,eq=asc.map(function(b,i){cum+=b.pnl;return {i:i+1,cum:rnd(cum)};});
+  var tp=0,ts=0,w=0,l=0;
+  list.forEach(function(b){tp+=b.pnl;ts+=b.stake;if(b.pnl>0)w++;else if(b.pnl<0)l++;});
+  var tot={n:list.length,pnl:rnd(tp),stake:rnd(ts),w:w,l:l,be:list.length-w-l,wr:(w+l)>0?w/(w+l)*100:null,roi:ts>0?tp/ts*100:null};
+  var t=new Date();t.setHours(0,0,0,0);
+  var ws=weekStart(t),ms=new Date(t.getFullYear(),t.getMonth(),1),ys=new Date(t.getFullYear(),0,1);
+  var pw=0,pm=0,py=0,sm=0,sy=0,sw=0;
+  list.forEach(function(b){var d=parseD(b.date);if(d>=ws){pw+=b.pnl;sw+=b.stake;}if(d>=ms){pm+=b.pnl;sm+=b.stake;}if(d>=ys){py+=b.pnl;sy+=b.stake;}});
+  var per={w:rnd(pw),m:rnd(pm),y:rnd(py),wr:sw>0?pw/sw*100:null,mr:sm>0?pm/sm*100:null,yr:sy>0?py/sy*100:null};
+  var months=group(list,function(b){return b.date.slice(0,7);}).sort(function(a,b){return a.key<b.key?-1:1;});
+  return {eq:eq,tot:tot,per:per,months:months};
+}
+function done(list){return list.filter(function(b){return b.status!=='open';});}
+function streak(list){
+  var sorted=list.slice().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0;});
+  var sign=0,n=0;
+  for(var i=0;i<sorted.length;i++){
+    var p=sorted[i].pnl;
+    if(p===0)break;
+    var s=p>0?1:-1;
+    if(n===0){sign=s;n=1;}
+    else if(s===sign)n++;
+    else break;
+  }
+  return {sign:sign,n:n};
+}
+
+/* ---------- charts (plain SVG, drawn to one scale) ---------- */
+function ticks(hi,lo){var t=[hi];if(0<hi&&0>lo)t.push(0);if(lo<hi)t.push(lo);if(hi===0&&lo===0)return [0];return t;}
+function equitySVG(eq){
+  if(!eq.length)return '<div class="empty">Log trades to see your running profit and loss.</div>';
+  var W=640,H=200,L=66,R=14,T=14,B=30;
+  var vals=eq.map(function(e){return e.cum;});
+  var hi=Math.max.apply(null,vals.concat([0])),lo=Math.min.apply(null,vals.concat([0])),span=(hi-lo)||1;
+  var x=function(i){return L+(eq.length<2?(W-L-R)/2:i*(W-L-R)/(eq.length-1));};
+  var y=function(v){return T+(hi-v)/span*(H-T-B);};
+  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Cumulative profit and loss after each trade">';
+  ticks(hi,lo).forEach(function(v){s+='<line class="'+(v===0?'zero':'ax')+'" x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'"/><text class="lbl" x="'+(L-6)+'" y="'+(y(v)+4).toFixed(1)+'" text-anchor="end">'+esc(compact(v))+'</text>';});
+  var pts=eq.map(function(e,i){return x(i).toFixed(1)+','+y(e.cum).toFixed(1);}).join(' ');
+  if(eq.length>1)s+='<polyline class="line" points="'+pts+'"/>';
+  var last=eq[eq.length-1];
+  s+='<circle cx="'+x(eq.length-1).toFixed(1)+'" cy="'+y(last.cum).toFixed(1)+'" r="5" fill="'+(last.cum>=0?'var(--gain)':'var(--loss)')+'"/>';
+  s+='<text class="lbl" x="'+L+'" y="'+(H-6)+'">Trade 1</text><text class="lbl" x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end">Trade '+eq.length+'</text></svg>';
+  return s;
+}
+function monthSVG(months){
+  var m=months.slice(-12);
+  if(!m.length)return '<div class="empty">Monthly results appear after your first trade.</div>';
+  var W=640,H=210,L=66,R=14,T=14,B=32;
+  var vals=m.map(function(e){return e.pnl;});
+  var hi=Math.max.apply(null,vals.concat([0])),lo=Math.min.apply(null,vals.concat([0])),span=(hi-lo)||1;
+  var y=function(v){return T+(hi-v)/span*(H-T-B);};
+  var slot=(W-L-R)/m.length,bw=Math.min(36,slot*.62);
+  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Profit and loss by month">';
+  ticks(hi,lo).forEach(function(v){s+='<line class="'+(v===0?'zero':'ax')+'" x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'"/><text class="lbl" x="'+(L-6)+'" y="'+(y(v)+4).toFixed(1)+'" text-anchor="end">'+esc(compact(v))+'</text>';});
+  m.forEach(function(e,i){
+    var cx=L+slot*i+slot/2,y0=y(0),y1=y(e.pnl),top=Math.min(y0,y1),h=Math.max(Math.abs(y1-y0),2);
+    s+='<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+top.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="3" fill="'+(e.pnl>=0?'var(--gain)':'var(--loss)')+'"/>';
+    var p=e.key.split('-');
+    s+='<text class="lbl" x="'+cx.toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle">'+MON[Number(p[1])-1]+(m.length>6?'':' '+p[0].slice(2))+'</text>';
+  });
+  return s+'</svg>';
+}
+
+/* ---------- views ---------- */
+function statCard(k,v,sub,c){return '<div class="stat"><p class="k">'+k+'</p><p class="v num '+(c||'')+'">'+v+'</p>'+(sub?'<p class="s num">'+sub+'</p>':'')+'</div>';}
+function overviewHTML(s){
+  var t=s.tot,p=s.per;
+  return '<div class="grid">'+
+    statCard('All-time profit and loss',esc(signed(t.pnl)),t.n+' trade'+(t.n===1?'':'s'),cls(t.pnl))+
+    statCard('ROI',esc(pct(t.roi)),'on '+esc(money(t.stake))+' staked',cls(t.roi||0))+
+    statCard('This week',esc(signed(p.w)),esc(pct(p.wr))+' on stake',cls(p.w))+
+    statCard('This month',esc(signed(p.m)),esc(pct(p.mr))+' on stake',cls(p.m))+
+    statCard('This year',esc(signed(p.y)),esc(pct(p.yr))+' on stake',cls(p.y))+
+    statCard('Win rate',t.wr==null?'\u2014':t.wr.toFixed(1)+'%',t.w+'W \u00b7 '+t.l+'L'+(t.be?' \u00b7 '+t.be+' void':''),'')+
+  '</div><h2>Running profit and loss</h2><div class="panel">'+equitySVG(s.eq)+'</div>'+
+  '<h2>Profit and loss by month</h2><div class="panel">'+monthSVG(s.months)+'</div>';
+}
+function table(title,label,rows,fmtKey){
+  if(!rows.length)return '';
+  var h='<h2>'+title+'</h2><div class="tablewrap"><table><thead><tr><th>'+label+'</th><th>Trades</th><th>Win %</th><th>P&amp;L</th><th>ROI</th></tr></thead><tbody>';
+  rows.forEach(function(r){h+='<tr><td>'+esc(fmtKey?fmtKey(r.key):r.key)+'</td><td class="num">'+r.n+'</td><td class="num">'+(r.wr==null?'\u2014':r.wr.toFixed(0)+'%')+'</td><td class="num '+cls(r.pnl)+'">'+esc(signed(r.pnl))+'</td><td class="num '+cls(r.roi||0)+'">'+esc(pct(r.roi))+'</td></tr>';});
+  return h+'</tbody></table></div>';
+}
+function breakdownHTML(list){
+  var byMonth=group(list,function(b){return b.date.slice(0,7);}).sort(function(a,b){return a.key<b.key?1:-1;});
+  var byYear=group(list,function(b){return b.date.slice(0,4);}).sort(function(a,b){return a.key<b.key?1:-1;});
+  var mname=function(k){var p=k.split('-');return MON[Number(p[1])-1]+' '+p[0];};
+  var sportsOnly=list.filter(function(b){return isSports(b.category);});
+  var topInstruments=group(list,function(b){return b.instrument;}).sort(function(a,b){return b.n-a.n;}).slice(0,10);
+  var mistRows=[];list.forEach(function(b){b.mistakes&&b.mistakes.forEach(function(m){mistRows.push({k:m,pnl:b.pnl,stake:b.stake});});});
+  return table('By what it was based on','Basis',group(list,function(b){return b.basis||null;}))+
+    table('Did you follow your plan?','Followed',group(list,function(b){return b.followed||null;}))+
+    table('By feeling at entry','Feeling',group(list,function(b){return b.mood||null;}))+
+    table('Repeated mistakes','Mistake',group(mistRows,function(b){return b.k;}).sort(function(a,b){return b.n-a.n;}))+
+    table('By year','Year',byYear)+table('By month','Month',byMonth,mname)+
+    table('By category','Category',group(list,function(b){return b.category;}).sort(function(a,b){return b.n-a.n;}),function(k){return CAT_LABEL[k]||k;})+
+    table('By sport','Sport',group(sportsOnly,function(b){return b.sport;}).sort(function(a,b){return b.n-a.n;}))+
+    table('By trade confidence','Type',group(list,function(b){return b.sizeTier;}).sort(function(a,b){return TIERS.indexOf(a.key)-TIERS.indexOf(b.key);}))+
+    table('Most-traded instruments','Instrument',topInstruments);
+}
+function logHTML(list){
+  if(!list.length)return '<div class="start"><strong>No trades yet</strong><p>Your logged trades will be listed here, newest first.</p></div>';
+  var sorted=list.slice().sort(function(a,b){if((a.status==='open')!==(b.status==='open'))return a.status==='open'?-1:1;return a.date<b.date?1:a.date>b.date?-1:0;});
+  return sorted.map(function(b){
+    var acts='';
+    if(!demo){
+      acts=delId===b.id
+        ?'<div class="acts"><span>Delete this trade?</span><button class="btn-danger" data-act="delOk" data-id="'+esc(b.id)+'">Delete</button><button class="btn-ghost" data-act="delNo">Cancel</button></div>'
+        :'<div class="acts">'+(b.status==='open'?'<button class="btn-ghost" data-act="close" data-id="'+esc(b.id)+'">Add result</button>':'')+'<button class="link" data-act="edit" data-id="'+esc(b.id)+'">Edit</button><button class="link danger" data-act="delAsk" data-id="'+esc(b.id)+'">Delete</button></div>';
+    }
+    var metaParts=[fmtD(b.date), CAT_LABEL[b.category]||b.category];
+    if(b.sport)metaParts.push(b.sport);
+    metaParts.push(b.tradeType);
+    return '<div class="trade"><div class="row"><div><p class="m">'+esc(b.instrument)+'</p><p class="meta">'+esc(metaParts.join(' \u00b7 '))+'</p></div>'+(b.status==='open'?'<div class="pnl flat">Open</div>':'<div class="pnl num '+cls(b.pnl)+'">'+esc(signed(b.pnl))+'</div>')+'</div>'+
+      '<div class="chips"><span class="chip">'+esc(b.sizeTier)+' trade</span>'+[b.basis,b.mood].concat(b.mistakes||[]).filter(Boolean).map(function(x){return '<span class="chip">'+esc(x)+'</span>';}).join('')+'<span class="t num">Amount '+esc(money(b.stake))+'</span>'+(b.odds!=null?'<span class="t num">@ '+b.odds+'</span>':'')+'</div>'+
+      (b.reason?'<p class="why"><b>Why I took it:</b> '+esc(b.reason)+'</p>':'')+(b.notes?'<p class="why"><b>Why it '+(b.pnl>0?'won':b.pnl<0?'lost':'broke even')+':</b> '+esc(b.notes)+'</p>':'')+acts+'</div>';
+  }).join('');
+}
+function openHTML(list){
+  var o=list.filter(function(b){return b.status==='open';});
+  if(!o.length)return '';
+  return '<div class="note" style="margin:0 0 14px"><span>'+o.length+' open trade'+(o.length===1?'':'s')+' waiting for a result.</span><button data-act="tab" data-v="log">Review</button></div>';
+}
+function limitText(list){
+  if(!limit)return null;
+  var m=iso(new Date()).slice(0,7),net=0;
+  done(list).forEach(function(b){if(b.date.slice(0,7)===m)net+=b.pnl;});
+  var lost=Math.max(0,-net);
+  if(lost>=limit)return 'You have reached your monthly loss limit of '+money(limit)+'. Stop for this month and review your notes.';
+  if(lost>=limit*0.7)return 'You are down '+money(lost)+' this month, close to your limit of '+money(limit)+'.';
+  return null;
+}
+function startHTML(){
+  return '<div class="start"><strong>Start your trade journal</strong><p>Write why you take a trade, then record how it ended and why.</p><p>Your profit, ROI and win rate update as you go.</p>'+
+    '<button class="btn" data-act="openAdd">Log my first trade</button><button class="btn alt" data-act="demo">Preview with sample trades</button></div>';
+}
+function insightHTML(list){
+  var s=streak(done(list));
+  if(s.n<3)return null;
+  if(s.sign>0)return s.n+' straight wins logged. A good moment to keep your position size where it normally is, rather than pushing it up.';
+  return s.n+' straight losses logged. A good moment to pause and review your notes before the next one, rather than chasing it back.';
+}
+function render(){
+  var list=viewList();
+  $('count').textContent=list.length+' trade'+(list.length===1?'':'s');
+  var pill=$('modepill');
+  pill.textContent=demo?'Sample data':(mode==='cloud'?'Private cloud':'This device only');
+  pill.className='pill'+(mode==='cloud'&&!demo?' cloud':'');
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(b){b.setAttribute('aria-current',b.dataset.v===tab?'true':'false');});
+  var ins=demo?insightHTML(list):[limitText(list),insightHTML(list)].filter(Boolean).join(' ');
+  var insEl=$('insight');
+  if(ins){insEl.innerHTML='<span>'+esc(ins)+'</span>';insEl.hidden=false;}else{insEl.hidden=true;}
+  var v=$('view');
+  if(loading){v.innerHTML='<div class="start"><p>Loading your journal\u2026</p></div>';return;}
+  if(!list.length){v.innerHTML=startHTML();return;}
+  var banner=demo?'<div class="note warn" style="margin:0 0 14px"><span>These are sample trades. Nothing here is saved.</span><button data-act="endDemo">Start my own journal</button></div>':'';
+  if(tab==='breakdown')v.innerHTML=banner+(done(list).length?breakdownHTML(done(list)):'<div class="start"><p>Breakdowns appear once a trade has a result.</p></div>');
+  else if(tab==='log')v.innerHTML=banner+logHTML(list);
+  else v.innerHTML=banner+openHTML(list)+overviewHTML(stats(done(list)));
+}
+function sampleTrades(){
+  var t=new Date();t.setHours(0,0,0,0);
+  var rows=[
+    [80,'sports','Cricket','RCB vs KKR','Pre-match',1,'Confident',1000,1.9,-1000,'Top order collapsed against pace in the powerplay'],
+    [71,'stocks',null,'RELIANCE','Long',1,'Normal',15000,2450,1800,'Broke out of a base on strong results, held through the move'],
+    [63,'sports','Football','Arsenal vs Chelsea','In-play',2,'High Confidence',1500,1.7,1050,'Entered after the away side went down to 10 men'],
+    [55,'crypto',null,'BTC/USDT','Long',-1,'Small',8000,61200,-650,'Chased a breakout that was already overextended'],
+    [47,'sports','Tennis','Djokovic vs Sinner','Pre-match',0,'Normal',500,2.1,-500,'Underrated the effect of the surface on serve speed'],
+    [38,'forex',null,'EUR/USD','Short',1,'Normal',5000,1.0862,420,'Faded a weak jobs report as planned, exited at target'],
+    [29,'sports','Cricket','GT vs RR','In-play',-1,'Normal',500,2.4,1200,'Entered after two early wickets and the price overshot'],
+    [20,'stocks',null,'INFY','Short',0,'Small',6000,1540,-300,'Ignored my own stop and held too long hoping for a reversal'],
+    [11,'crypto',null,'ETH/USDT','Long',2,'Large',12000,3180,2100,'High-conviction setup from the plan, sized up as intended'],
+    [3,'sports','Football','Man City vs Liverpool','Pre-match',1,'Confident',1000,1.8,-1000,'Misjudged the impact of two late injury withdrawals']
+  ];
+  return rows.map(function(r,i){var d=new Date(t);d.setDate(d.getDate()-r[0]);return {id:'s'+i,date:iso(d),category:r[1],sport:r[2],instrument:r[3],tradeType:r[4],confidenceScore:r[5],sizeTier:TIERS[i%3],stake:r[7],odds:r[8],pnl:r[9],notes:r[10],status:'closed',reason:'Sample reason noted before entry',basis:BASIS[i%5],mood:MOODS[i%4],followed:FOLLOWED[i%3],mistakes:r[9]<0?[MISTAKES[i%6]]:[]};});
+}
+
+/* ---------- notes ---------- */
+function showNote(text,warn,btn,act){
+  var n=$('note');n.className='note'+(warn?' warn':'');n.hidden=false;
+  n.innerHTML='<span>'+esc(text)+'</span>'+(btn?'<button data-act="'+act+'">'+esc(btn)+'</button>':'');
+}
+function hideNote(){$('note').hidden=true;}
+
+/* ---------- form ---------- */
+function seg(id,items,key,fmt){
+  var el=$(id);el.innerHTML=items.map(function(v){return '<button type="button" data-act="seg" data-k="'+key+'" data-v="'+esc(v)+'" aria-pressed="false">'+esc(fmt?fmt(v):v)+'</button>';}).join('');
+}
+function paintSeg(){
+  Array.prototype.forEach.call(document.querySelectorAll('#ov-form [data-act="seg"]'),function(b){
+    var cur=form[b.dataset.k];var on=Array.isArray(cur)?cur.indexOf(b.dataset.v)>=0:String(cur)===b.dataset.v;b.setAttribute('aria-pressed',on?'true':'false');
+  });
+}
+function refreshFormShape(){
+  var cat=form.cat;
+  $('field-sport').hidden=!isSports(cat);
+  $('l-inst').textContent=instLabel(cat);
+  $('f-inst').placeholder=instPH(cat);
+  $('l-type').textContent=typeLabel(cat);
+  seg('seg-type',typeOptions(cat),'type');
+  if(typeOptions(cat).indexOf(form.type)<0)form.type=typeOptions(cat)[0];
+  $('l-stake').textContent=stakeLabel(cat)+' ('+currency+')';
+  $('l-pnl').textContent='Net profit or loss ('+currency+')';
+  $('review').hidden=form.status==='open';
+  $('l-odds').textContent=oddsLabel(cat);
+  Array.prototype.forEach.call(document.querySelectorAll('#seg-cat button'),function(b){b.setAttribute('aria-pressed',b.dataset.v===cat?'true':'false');});
+  paintSeg();
+}
+function clearErrs(){Array.prototype.forEach.call(document.querySelectorAll('#ov-form .err'),function(e){e.hidden=true;e.textContent='';});}
+function setErr(id,msg){var e=$(id);e.textContent=msg;e.hidden=false;}
+function openForm(id,closing){
+  clearErrs();
+  var b=id?bets.filter(function(x){return x.id===id;})[0]:null;
+  form.editing=b?b.id:null;
+  form.cat=b?b.category:'sports';
+  form.sport=b&&b.sport?b.sport:'Cricket';
+  form.type=b?b.tradeType:typeOptions(form.cat)[0];
+  form.conf=b?b.confidenceScore:0;form.tier=b?b.sizeTier:'Normal';
+  form.basis=b?b.basis:'';form.mood=b?b.mood:'';form.followed=b?b.followed:'';form.mist=b?(b.mistakes||[]).slice():[];
+  form.status=closing?'closed':(b?b.status:'open');
+  $('f-reason').value=b?b.reason:'';
+  var knownSport=SPORTS.indexOf(form.sport)>=0;
+  $('f-date').value=b?b.date:iso(new Date());
+  $('f-sport').value=knownSport?form.sport:'Other';
+  $('f-sport-custom').value=knownSport?'':form.sport;
+  $('f-sport-custom').hidden=$('f-sport').value!=='Other';
+  $('f-inst').value=b?b.instrument:'';
+  $('f-stake').value=b?String(b.stake):'';
+  $('f-odds').value=b&&b.odds!=null?String(b.odds):'';
+  $('f-pnl').value=b&&b.status!=='open'?String(b.pnl):'';
+  $('f-notes').value=b?b.notes:'';
+  $('form-title').textContent=b?'Edit trade':'Log a trade';
+  $('btn-save').textContent=b?'Save changes':'Save trade';
+  refreshFormShape();
+  $('ov-form').hidden=false;
+}
+async function saveTrade(){
+  clearErrs();
+  var ok=true;
+  var date=$('f-date').value,cat=form.cat,open=form.status==='open';
+  var reason=$('f-reason').value.trim();
+  var sportSel=$('f-sport').value,sportCustom=$('f-sport-custom').value.trim();
+  var inst=$('f-inst').value.trim();
+  var stake=$('f-stake').value,oddsV=$('f-odds').value,pnl=$('f-pnl').value,notes=$('f-notes').value.trim();
+  if(!date){setErr('e-date','Pick the date.');ok=false;}
+  if(isSports(cat)&&sportSel==='Other'&&!sportCustom){setErr('e-sport-custom','Enter the sport name.');ok=false;}
+  if(!inst){setErr('e-inst','Enter what you traded.');ok=false;}
+  if(stake===''||!isFinite(Number(stake))||Number(stake)<=0){setErr('e-stake',(isSports(cat)?'Enter a stake above 0.':'Enter an amount above 0.'));ok=false;}
+  if(!reason&&!(form.editing&&!open)){setErr('e-reason','Write why you are taking it.');ok=false;}
+  if(!open&&(pnl===''||!isFinite(Number(pnl)))){setErr('e-pnl','Enter the result. Use 0 for void or breakeven.');ok=false;}
+  if(!open&&!notes){setErr('e-notes','Add a short reason for the result.');ok=false;}
+  if(!ok)return;
+  var rec=normalize({id:form.editing||uid(),date:date,category:cat,
+    sport:isSports(cat)?(sportSel==='Other'?sportCustom:sportSel):null,
+    instrument:inst,tradeType:form.type,confidenceScore:form.conf,sizeTier:form.tier,
+    stake:Number(stake),odds:oddsV===''?null:Number(oddsV),pnl:open?0:Number(pnl),notes:open?'':notes,
+    status:form.status,reason:reason,basis:form.basis,mood:form.mood,followed:open?'':form.followed,mistakes:open?[]:form.mist});
+  if(!rec){setErr('e-pnl','Check the numbers and try again.');return;}
+  demo=false;
+  $('ov-form').hidden=true;
+  await commit({type:'upsert',rec:rec});
+  tab='log';location.hash='log';render();
+}
+
+/* ---------- settings ---------- */
+function paintSettings(){
+  seg('seg-cur',PRESETS,'cur',function(c){return CUR_NAMES[c];});
+  Array.prototype.forEach.call(document.querySelectorAll('#seg-cur button'),function(b){b.setAttribute('aria-pressed',b.dataset.v===currency?'true':'false');});
+  $('f-limit').value=limit||'';
+  $('store-text').textContent=mode==='cloud'
+    ?'Saved to your own private space on this page. Other people who open this page cannot see your trades, and you cannot see theirs.'
+    :'Saved in this browser on this device only. Nobody else can see your trades. To keep them safe or move to another device, use Backup below. To get a private copy that follows you across devices, open this page signed in to Claude with Contributor access.';
+  $('clear-ask').hidden=true;$('clear-idle').hidden=false;$('backup-msg').textContent='';
+}
+async function setCurrency(c){
+  c=String(c||'').trim();if(!c)return;
+  currency=c;$('ov-set').hidden=true;
+  if(mode==='local')saveLocal();else await commit({type:'currency'});
+  render();
+}
+function backupText(){return JSON.stringify({app:'universal-trade-journal',version:2,currency:currency,limit:limit,bets:bets},null,1);}
+async function showBackup(){
+  var ta=$('f-backup');ta.value=backupText();ta.focus();ta.select();
+  try{await navigator.clipboard.writeText(ta.value);$('backup-msg').textContent='Copied.';}
+  catch(e){$('backup-msg').textContent='Select the text and copy it.';}
+}
+async function restore(){
+  var raw=$('f-backup').value.trim(),data;
+  if(!raw){$('backup-msg').textContent='Paste a backup first.';return;}
+  try{data=JSON.parse(raw);}catch(e){$('backup-msg').textContent='That is not a valid backup.';return;}
+  var arr=Array.isArray(data)?data:(data&&Array.isArray(data.bets)?data.bets:null);
+  if(!arr){$('backup-msg').textContent='No trades found in that backup.';return;}
+  var recs=arr.map(normalize).filter(Boolean);
+  if(!recs.length){$('backup-msg').textContent='No valid trades found in that backup.';return;}
+  demo=false;
+  for(var i=0;i<recs.length;i++){await commit({type:'upsert',rec:recs[i]});}
+  if(data&&typeof data.currency==='string'&&data.currency&&data.currency!==currency){currency=data.currency.slice(0,3);if(mode==='local')saveLocal();else await commit({type:'currency'});}
+  $('backup-msg').textContent='Restored '+recs.length+' trade'+(recs.length===1?'':'s')+'.';
+  render();
+}
+
+/* ---------- events ---------- */
+function closeSheets(){$('ov-form').hidden=true;$('ov-set').hidden=true;}
+document.addEventListener('click',function(ev){
+  if(ev.target.classList&&ev.target.classList.contains('overlay')){closeSheets();return;}
+  var el=ev.target.closest('[data-act]');if(!el)return;
+  var a=el.dataset.act,v=el.dataset.v,id=el.dataset.id;
+  if(a==='tab'){tab=v;location.hash=v;render();}
+  else if(a==='openAdd'){demo=false;openForm(null);}
+  else if(a==='edit'){openForm(id);}
+  else if(a==='close'){openForm(id,true);}
+  else if(a==='setLimit'){limit=Math.max(0,Number($('f-limit').value)||0);closeSheets();if(mode==='local'){saveLocal();render();}else commit({type:'currency'});}
+  else if(a==='closeSheets')closeSheets();
+  else if(a==='saveTrade')saveTrade();
+  else if(a==='seg'){
+    var k=el.dataset.k;
+    if(k==='cur'){setCurrency(v);}
+    else if(k==='cat'){form.cat=v;refreshFormShape();}
+    else if(k==='mist'){var ix=form.mist.indexOf(v);if(ix>=0)form.mist.splice(ix,1);else form.mist.push(v);paintSeg();}
+    else{form[k]=(k==='conf')?Number(v):v;paintSeg();if(k==='status')$('review').hidden=v==='open';}
+  }
+  else if(a==='openSettings'){paintSettings();$('ov-set').hidden=false;}
+  else if(a==='showBackup')showBackup();
+  else if(a==='restore')restore();
+  else if(a==='askClear'){$('clear-text').textContent='This permanently deletes all '+bets.length+' of your trades. It cannot be undone.';$('clear-ask').hidden=false;$('clear-idle').hidden=true;}
+  else if(a==='cancelClear'){$('clear-ask').hidden=true;$('clear-idle').hidden=false;}
+  else if(a==='doClear'){closeSheets();commit({type:'clear'});}
+  else if(a==='delAsk'){delId=id;render();}
+  else if(a==='delNo'){delId=null;render();}
+  else if(a==='delOk'){delId=null;commit({type:'delete',id:id});}
+  else if(a==='demo'){demo=true;tab='overview';render();}
+  else if(a==='endDemo'){demo=false;render();}
+  else if(a==='moveLocal'){moveLocal();}
+});
+document.addEventListener('keydown',function(ev){if(ev.key==='Escape')closeSheets();});
+$('f-sport').addEventListener('change',function(){$('f-sport-custom').hidden=$('f-sport').value!=='Other';});
+window.addEventListener('hashchange',function(){var h=location.hash.replace('#','');if(['overview','breakdown','log'].indexOf(h)>=0){tab=h;render();}});
+
+/* ---------- start ---------- */
+function init(){
+  seg('seg-cat',CATS.map(function(c){return c.id;}),'cat',function(id){return CAT_LABEL[id];});
+  $('f-sport').innerHTML=SPORTS.map(function(sp){return '<option value="'+esc(sp)+'">'+esc(sp)+'</option>';}).join('');
+  $('seg-tier').innerHTML=TIERS.map(function(t){return '<button type="button" data-act="seg" data-k="tier" data-v="'+t+'" aria-pressed="false">'+t+' trade<small>'+ALLOC[t]+' of capital</small></button>';}).join('');
+  seg('seg-basis',BASIS,'basis');seg('seg-mood',MOODS,'mood');seg('seg-followed',FOLLOWED,'followed');seg('seg-mist',MISTAKES,'mist');
+  seg('seg-status',STATUS,'status',function(x){return x==='open'?'Not yet':'Finished';});
+  var h=location.hash.replace('#','');if(['overview','breakdown','log'].indexOf(h)>=0)tab=h;
+  var l=loadLocal();bets=l.bets;currency=l.currency;limit=l.limit;
+  render();
+  (async function(){
+    try{
+      var db=await claude.use('db'),user=await claude.use('user');
+      var id=user?await user.id():null;
+      if(db&&id)startCloud(db,id);
+    }catch(e){/* stay on this device */}
+    render();
+  })();
+}
+init();
+})();
+</script>
+
+</body>
+</html>
